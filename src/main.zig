@@ -2,6 +2,8 @@ const std = @import("std");
 const c = @import("c");
 
 const posix = std.posix;
+const linux = std.os.linux;
+
 const Command = enum { rec, play };
 
 pub fn main(init: std.process.Init) !void {
@@ -24,6 +26,7 @@ pub fn main(init: std.process.Init) !void {
 }
 
 fn record(init: std.process.Init) !void {
+    var ws = try windowSize();
     const shell = init.environ_map.get("SHELL") orelse "/bin/sh";
     const shell_z = try init.arena.allocator().dupeSentinel(u8, shell, 0);
 
@@ -37,7 +40,7 @@ fn record(init: std.process.Init) !void {
 
     defer posix.tcsetattr(0, .FLUSH, saved) catch {};
 
-    const pid = c.forkpty(&master, null, null, null);
+    const pid = c.forkpty(&master, null, null, @ptrCast(&ws));
 
     switch (pid) {
         -1 => return error.ForkFailed,
@@ -48,10 +51,15 @@ fn record(init: std.process.Init) !void {
         },
         else => {
             var buf: [4096]u8 = undefined;
+            var mask = posix.sigemptyset();
+            posix.sigaddset(&mask, .WINCH);
+            posix.sigprocmask(linux.SIG.BLOCK, &mask, null);
+            const resize_fd = try posix.signalfd(-1, &mask, 0);
 
             var fds = [_]posix.pollfd{
                 .{ .fd = 0, .events = posix.POLL.IN, .revents = 0 },
                 .{ .fd = master, .events = posix.POLL.IN, .revents = 0 },
+                .{ .fd = resize_fd, .events = posix.POLL.IN, .revents = 0 },
             };
 
             while (true) {
@@ -59,9 +67,7 @@ fn record(init: std.process.Init) !void {
 
                 if (fds[0].revents != 0) {
                     const n = try std.posix.read(0, &buf);
-
                     if (n == 0) return error.InputClosed;
-
                     try writeAll(master, buf[0..n]);
                 }
 
@@ -70,10 +76,15 @@ fn record(init: std.process.Init) !void {
                         error.InputOutput => break,
                         else => return err,
                     };
-
                     if (n == 0) break;
-
                     try writeAll(1, buf[0..n]);
+                }
+
+                if (fds[2].revents != 0) {
+                    var info: linux.signalfd_siginfo = undefined;
+                    _ = try posix.read(resize_fd, std.mem.asBytes(&info));
+                    ws = try windowSize();
+                    _ = linux.ioctl(master, linux.T.IOCSWINSZ, @intFromPtr(&ws));
                 }
             }
 
@@ -92,6 +103,16 @@ fn writeAll(fd: std.posix.fd_t, bytes: []const u8) !void {
             else => return error.WriteError,
         }
     }
+}
+
+fn windowSize() !posix.winsize {
+    var ws: posix.winsize = undefined;
+    const rc = linux.ioctl(0, linux.T.IOCGWINSZ, @intFromPtr(&ws));
+    switch (linux.errno(rc)) {
+        .SUCCESS => {},
+        else => return error.WindowSizeError,
+    }
+    return ws;
 }
 
 fn usage() noreturn {
