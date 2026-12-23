@@ -116,7 +116,7 @@ fn windowSize() !posix.winsize {
 }
 
 fn usage() noreturn {
-    std.debug.print("usage: xlog rec|play <file.cast>\n", .{});
+    std.debug.print("usage: tape rec|play <file.cast>\n", .{});
     std.process.exit(2);
 }
 

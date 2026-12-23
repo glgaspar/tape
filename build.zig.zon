@@ -1,5 +1,6 @@
 .{
-    .name = .xlog,
+    .name = .tape,
+    .fingerprint = 0x9eeba5e1e6a9d9b7,
     .version = "0.0.1",
     .dependencies = .{
         .translate_c = .{
@@ -9,5 +10,4 @@
     },
     .minimum_zig_version = "0.17.1",
     .paths = .{""},
-    .fingerprint = 0xffb1e6b80bbf3f66,
 }

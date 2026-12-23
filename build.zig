@@ -13,7 +13,7 @@ pub fn build(b: *std.Build) void {
 
     // the program: its name and its first file
     const exe = b.addExecutable(.{
-        .name = "xlog",
+        .name = "tape",
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,
@@ -27,7 +27,7 @@ pub fn build(b: *std.Build) void {
     // "zig build run -- a b" runs it with the arguments a and b
     const run = b.addRunArtifact(exe);
     run.addPassthruArgs();
-    b.step("run", "Run xlog").dependOn(&run.step);
+    b.step("run", "Run tape").dependOn(&run.step);
 
     const tests = b.addTest(.{ .root_module = exe.root_module });
     b.step("test", "Run tests").dependOn(&b.addRunArtifact(tests).step);
