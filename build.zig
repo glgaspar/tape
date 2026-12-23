@@ -5,7 +5,6 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{}); // which CPU and OS: yours, by default
     const optimize = b.standardOptimizeOption(.{}); // debug or release
 
-
     const c: Translator = .init(b.dependency("translate_c", .{}), .{
         .c_source_file = b.path("src/c.h"),
         .target = target,

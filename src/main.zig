@@ -9,15 +9,9 @@ pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
     const args = try init.minimal.args.toSlice(allocator);
 
-    if (args.len != 3) {
-        std.debug.print("usage: xlog rec|play <file.cast>\n", .{});
-        std.process.exit(2);
-    }
+    if (args.len != 3) usage();
 
-    const command = std.meta.stringToEnum(Command, args[1]) orelse {
-        std.debug.print("usage: xlog rec|play <file.cast>\n", .{});
-        std.process.exit(2);
-    };
+    const command = std.meta.stringToEnum(Command, args[1]) orelse usage();
 
     switch (command) {
         .rec => {
@@ -25,9 +19,15 @@ pub fn main(init: std.process.Init) !void {
         },
         .play => {
             std.debug.print("playing {s}\n", .{args[2]});
-        }
+        },
     }
 }
+
+fn usage() noreturn {
+    std.debug.print("usage: xlog rec|play <file.cast>\n", .{});
+    std.process.exit(2);
+} 
+
 
 test "text comparison" {
     try std.testing.expect(std.mem.eql(u8, "rec", "rec"));
