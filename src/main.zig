@@ -28,6 +28,15 @@ fn record(init: std.process.Init) !void {
     const shell_z = try init.arena.allocator().dupeSentinel(u8, shell, 0);
 
     var master: c_int = undefined;
+
+    const saved = try posix.tcgetattr(0);
+    var raw = saved;
+
+    c.cfmakeraw(@ptrCast(&raw));
+    try posix.tcsetattr(0, .FLUSH, raw);
+
+    defer posix.tcsetattr(0, .FLUSH, saved) catch {};
+
     const pid = c.forkpty(&master, null, null, null);
 
     switch (pid) {
@@ -67,6 +76,8 @@ fn record(init: std.process.Init) !void {
                     try writeAll(1, buf[0..n]);
                 }
             }
+
+            _ = std.c.waitpid(pid, null, 0);
         },
     }
 }
