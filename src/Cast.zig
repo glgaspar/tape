@@ -36,3 +36,8 @@ pub fn output(self: *Cast, bytes: []const u8) !void {
     try self.writer.print("]\n", .{});
     try self.writer.flush();
 }
+
+pub fn resize(self: *Cast, width: u16, height: u16) !void {
+    try self.writer.print("[{d:.6}, \"r\", \"{d}x{d}\"]\n", .{ self.elapsed(), width, height });
+    try self.writer.flush();
+}

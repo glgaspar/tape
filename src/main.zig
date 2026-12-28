@@ -94,6 +94,7 @@ fn record(init: std.process.Init, path: []const u8) !void {
                     _ = try posix.read(resize_fd, std.mem.asBytes(&info));
                     ws = try windowSize();
                     _ = linux.ioctl(master, linux.T.IOCSWINSZ, @intFromPtr(&ws));
+                    try cast.resize(ws.col, ws.row);
                 }
             }
 
