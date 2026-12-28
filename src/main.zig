@@ -134,3 +134,7 @@ test "text comparison" {
     try std.testing.expect(std.mem.eql(u8, "rec", "rec"));
     try std.testing.expect(!std.mem.eql(u8, "rec", "play"));
 }
+
+test {
+    _ = Cast;
+}
