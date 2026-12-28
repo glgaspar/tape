@@ -1,5 +1,6 @@
 const std = @import("std");
 const c = @import("c");
+const Cast = @import("Cast.zig");
 
 const posix = std.posix;
 const linux = std.os.linux;
@@ -17,7 +18,7 @@ pub fn main(init: std.process.Init) !void {
     switch (command) {
         .rec => {
             std.debug.print("recording to {s}\n", .{args[2]});
-            try record(init);
+            try record(init, args[2]);
         },
         .play => {
             std.debug.print("playing {s}\n", .{args[2]});
@@ -25,8 +26,16 @@ pub fn main(init: std.process.Init) !void {
     }
 }
 
-fn record(init: std.process.Init) !void {
+fn record(init: std.process.Init, path: []const u8) !void {
+    var file = try std.Io.Dir.cwd().createFile(init.io, path, .{ .exclusive = true, .permissions = .fromMode(0o600) });
+    defer file.close(init.io);
+
     var ws = try windowSize();
+    var file_buf: [4096]u8 = undefined;
+    var fw = file.writer(init.io, &file_buf);
+    const cast = try Cast.init(&fw.interface, init.io, ws.col, ws.row);
+    _ = cast;
+
     const shell = init.environ_map.get("SHELL") orelse "/bin/sh";
     const shell_z = try init.arena.allocator().dupeSentinel(u8, shell, 0);
 
