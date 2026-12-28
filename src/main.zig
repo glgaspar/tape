@@ -22,6 +22,7 @@ pub fn main(init: std.process.Init) !void {
         },
         .play => {
             std.debug.print("playing {s}\n", .{args[2]});
+            try play(init, args[2]);
         },
     }
 }
@@ -86,7 +87,7 @@ fn record(init: std.process.Init, path: []const u8) !void {
                     };
                     if (n == 0) break;
                     try writeAll(1, buf[0..n]);
-                    try cast.output(buf[0..n]);
+                    try cast.output(buf[0..n], init.gpa);
                 }
 
                 if (fds[2].revents != 0) {
@@ -128,6 +129,32 @@ fn windowSize() !posix.winsize {
 fn usage() noreturn {
     std.debug.print("usage: tape rec|play <file.cast>\n", .{});
     std.process.exit(2);
+}
+
+fn play(init: std.process.Init, path: []const u8) !void {
+    var file = try std.Io.Dir.cwd().openFile(init.io, path, .{});
+    defer file.close(init.io);
+    const read_buf = try init.gpa.alloc(u8, 1024 * 1024);
+    defer init.gpa.free(read_buf);
+
+    var fr = file.reader(init.io, read_buf);
+    _ = try fr.interface.takeDelimiter('\n') orelse return error.EmptyFile;
+
+    const Event = struct {f64, []const u8, []const u8};
+    var last: f64 = 0;
+    while (try fr.interface.takeDelimiter('\n')) |line| {
+        const event = try std.json.parseFromSlice(Event, init.gpa, line, .{});
+        defer event.deinit();
+        const time, const code, const data = event.value;
+
+        if (!std.mem.eql(u8, code, "o")) continue;
+
+        const pause = @min(time - last, 2);
+        last = time;
+
+        try init.io.sleep(.fromMilliseconds(@intFromFloat(pause * 1000)), .awake);
+        try writeAll(1, data);
+    }
 }
 
 test "text comparison" {
