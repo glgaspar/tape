@@ -33,8 +33,7 @@ fn record(init: std.process.Init, path: []const u8) !void {
     var ws = try windowSize();
     var file_buf: [4096]u8 = undefined;
     var fw = file.writer(init.io, &file_buf);
-    const cast = try Cast.init(&fw.interface, init.io, ws.col, ws.row);
-    _ = cast;
+    var cast = try Cast.init(&fw.interface, init.io, ws.col, ws.row);
 
     const shell = init.environ_map.get("SHELL") orelse "/bin/sh";
     const shell_z = try init.arena.allocator().dupeSentinel(u8, shell, 0);
@@ -87,6 +86,7 @@ fn record(init: std.process.Init, path: []const u8) !void {
                     };
                     if (n == 0) break;
                     try writeAll(1, buf[0..n]);
+                    try cast.output(buf[0..n]);
                 }
 
                 if (fds[2].revents != 0) {

@@ -24,3 +24,15 @@ pub fn init(writer: *std.Io.Writer, io: std.Io, width: u16, height: u16) !Cast {
         .start = std.Io.Clock.awake.now(io),
     };
 }
+
+fn elapsed(self: *Cast) f64 {
+    const ns = self.start.durationTo(std.Io.Clock.awake.now(self.io)).toNanoseconds();
+    return @as(f64, @floatFromInt(ns)) / std.time.ns_per_s;
+}
+
+pub fn output(self: *Cast, bytes: []const u8) !void {
+    try self.writer.print("[{d:.6}, \"o\", ", .{self.elapsed()});
+    try std.json.Stringify.encodeJsonString(bytes, .{}, self.writer);
+    try self.writer.print("]\n", .{});
+    try self.writer.flush();
+}
