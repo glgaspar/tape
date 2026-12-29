@@ -2,49 +2,100 @@ const std = @import("std");
 const c = @import("c");
 const Cast = @import("Cast.zig");
 const shot = @import("shot.zig");
+const session = @import("session.zig");
+const report = @import("export.zig");
 
 const posix = std.posix;
 const linux = std.os.linux;
 
-const Command = enum { rec, play, shot };
+const Command = enum { rec, play, shot, note, @"export" };
 
 pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
     const args = try init.minimal.args.toSlice(allocator);
 
-    if (args.len < 3 or args.len > 4) usage();
-
+    if (args.len < 2) usage();
     const command = std.meta.stringToEnum(Command, args[1]) orelse usage();
 
-    if (args.len == 4 and command != .shot) usage();
-
     switch (command) {
-        .rec => {
-            std.debug.print("recording to {s}\n", .{args[2]});
-            try record(init, args[2]);
-        },
-        .play => {
-            std.debug.print("playing {s}\n", .{args[2]});
-            try play(init, args[2]);
+        .rec, .play => {
+            if (args.len != 3) usage();
+            const dir = try recordingDir(init, args[2]);
+            if (command == .play) return play(init, dir);
+            try record(init, dir);
+            std.debug.print("saved in {s}\n", .{dir});
         },
         .shot => {
-            const wait: ?u8 = if (args.len == 4) std.fmt.parseInt(u8, args[3], 10) catch usage() else null;
-            try shot.save(init, args[2], wait);
+            if (args.len > 3) usage();
+            const wait: ?u8 = if (args.len == 3) std.fmt.parseInt(u8, args[2], 10) catch usage() else null;
+            const dir = init.environ_map.get("TAPE_SESSION") orelse return error.NotRecording;
+            try shot.save(init, dir, wait);
+        },
+        .note => {
+            if (args.len < 3) usage();
+            const dir = init.environ_map.get("TAPE_SESSION") orelse return error.NotRecording;
+            try note(init, dir, args[2..]);
+        },
+        .@"export" => {
+            if (args.len != 4) usage();
+            const format = std.meta.stringToEnum(enum { html, pdf }, args[3]) orelse usage();
+            const dir = try recordingDir(init, args[2]);
+            const path = try allocator.print("{s}.{t}", .{ args[2], format });
+            switch (format) {
+                .html => try report.html(init, dir, args[2], path),
+                .pdf => try report.pdf(init, dir, args[2], path),
+            }
+            std.debug.print("saved {s}\n", .{path});
         },
     }
 }
 
-fn record(init: std.process.Init, path: []const u8) !void {
-    var file = try std.Io.Dir.cwd().createFile(init.io, path, .{ .exclusive = true, .permissions = .fromMode(0o600) });
+fn recordingDir(init: std.process.Init, name: []const u8) ![]const u8 {
+    if (!validName(name)) usage();
+    const home = init.environ_map.get("HOME") orelse return error.NoHome;
+    return init.arena.allocator().print("{s}/.tape/{s}", .{ home, name });
+}
+
+fn note(init: std.process.Init, dir: []const u8, words: []const []const u8) !void {
+    const allocator = init.arena.allocator();
+    try std.Io.Dir.cwd().writeFile(init.io, .{
+        .sub_path = try session.itemPath(init, dir, "txt"),
+        .data = try std.mem.join(allocator, " ", words),
+        .flags = .{ .exclusive = true, .permissions = .fromMode(0o600) },
+    });
+}
+
+fn validName(name: []const u8) bool {
+    return name.len > 0 and name[0] != '.' and std.mem.indexOfScalar(u8, name, '/') == null;
+}
+
+test validName {
+    try std.testing.expect(validName("fix-server"));
+    try std.testing.expect(!validName(""));
+    try std.testing.expect(!validName(".."));
+    try std.testing.expect(!validName("../other"));
+}
+
+fn record(init: std.process.Init, dir: []const u8) !void {
+    var ws = try windowSize();
+
+    const cwd = std.Io.Dir.cwd();
+    const allocator = init.arena.allocator();
+    _ = try cwd.createDirPathStatus(init.io, std.fs.path.dirname(dir).?, .fromMode(0o700));
+    try cwd.createDir(init.io, dir, .fromMode(0o700));
+
+    const path = try allocator.print("{s}/session.cast", .{dir});
+    var file = try cwd.createFile(init.io, path, .{ .exclusive = true, .permissions = .fromMode(0o600) });
     defer file.close(init.io);
 
-    var ws = try windowSize();
     var file_buf: [4096]u8 = undefined;
     var fw = file.writer(init.io, &file_buf);
     var cast = try Cast.init(&fw.interface, init.io, ws.col, ws.row);
 
     const shell = init.environ_map.get("SHELL") orelse "/bin/sh";
-    const shell_z = try init.arena.allocator().dupeSentinel(u8, shell, 0);
+    const shell_z = try allocator.dupeSentinel(u8, shell, 0);
+
+    if (c.setenv("TAPE_SESSION", try allocator.dupeSentinel(u8, dir, 0), 1) != 0) return error.SetEnvFailed;
 
     var master: c_int = undefined;
 
@@ -134,11 +185,19 @@ fn windowSize() !posix.winsize {
 }
 
 fn usage() noreturn {
-    std.debug.print("usage: tape rec|play <file.cast>\n", .{});
+    std.debug.print(
+        \\usage: tape rec|play <name>
+        \\       tape export <name> html|pdf
+        \\inside a recording:
+        \\       tape shot [seconds]
+        \\       tape note <text>
+        \\
+    , .{});
     std.process.exit(2);
 }
 
-fn play(init: std.process.Init, path: []const u8) !void {
+fn play(init: std.process.Init, dir: []const u8) !void {
+    const path = try init.arena.allocator().print("{s}/session.cast", .{dir});
     var file = try std.Io.Dir.cwd().openFile(init.io, path, .{});
     defer file.close(init.io);
     const read_buf = try init.gpa.alloc(u8, 1024 * 1024);

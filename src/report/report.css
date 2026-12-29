@@ -1,0 +1,10 @@
+body { max-width: 1000px; margin: 2rem auto; padding: 0 1rem; font-family: sans-serif; }
+section { margin: 2rem 0; break-inside: avoid; }
+section p { font-size: 1.2rem; white-space: pre-wrap; }
+img { max-width: 100%; border: 1px solid #ccc; }
+.still { pointer-events: none; }
+.still .ap-overlay { display: none; }
+@media print {
+    #player { display: none; }
+    * { print-color-adjust: exact; }
+}
