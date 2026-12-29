@@ -9,6 +9,7 @@ pub fn build(b: *std.Build) void {
         .c_source_file = b.path("src/c.h"),
         .target = target,
         .optimize = optimize,
+        .link_system_libs = &.{ .{ .name = "x11" }, .{ .name = "libpng" } },
     });
 
     // the program: its name and its first file

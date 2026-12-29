@@ -1,19 +1,22 @@
 const std = @import("std");
 const c = @import("c");
 const Cast = @import("Cast.zig");
+const shot = @import("shot.zig");
 
 const posix = std.posix;
 const linux = std.os.linux;
 
-const Command = enum { rec, play };
+const Command = enum { rec, play, shot };
 
 pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
     const args = try init.minimal.args.toSlice(allocator);
 
-    if (args.len != 3) usage();
+    if (args.len < 3 or args.len > 4) usage();
 
     const command = std.meta.stringToEnum(Command, args[1]) orelse usage();
+
+    if (args.len == 4 and command != .shot) usage();
 
     switch (command) {
         .rec => {
@@ -23,6 +26,10 @@ pub fn main(init: std.process.Init) !void {
         .play => {
             std.debug.print("playing {s}\n", .{args[2]});
             try play(init, args[2]);
+        },
+        .shot => {
+            const wait: ?u8 = if (args.len == 4) std.fmt.parseInt(u8, args[3], 10) catch usage() else null;
+            try shot.save(init, args[2], wait);
         },
     }
 }
@@ -140,7 +147,7 @@ fn play(init: std.process.Init, path: []const u8) !void {
     var fr = file.reader(init.io, read_buf);
     _ = try fr.interface.takeDelimiter('\n') orelse return error.EmptyFile;
 
-    const Event = struct {f64, []const u8, []const u8};
+    const Event = struct { f64, []const u8, []const u8 };
     var last: f64 = 0;
     while (try fr.interface.takeDelimiter('\n')) |line| {
         const event = try std.json.parseFromSlice(Event, init.gpa, line, .{});

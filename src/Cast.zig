@@ -33,12 +33,12 @@ fn elapsed(self: *Cast) f64 {
 }
 
 pub fn output(self: *Cast, bytes: []const u8, gpa: std.mem.Allocator) !void {
-    const all = try std.mem.concat(gpa, u8, &.{ self.held[0..self.held_len], bytes});
+    const all = try std.mem.concat(gpa, u8, &.{ self.held[0..self.held_len], bytes });
     defer gpa.free(all);
 
     const tail = incompleteTail(all);
     const ready = all[0 .. all.len - tail];
-    @memcpy(self.held[0 .. tail], all[ready.len..]);
+    @memcpy(self.held[0..tail], all[ready.len..]);
     self.held_len = tail;
     if (ready.len == 0) return;
 
