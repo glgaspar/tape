@@ -2,6 +2,8 @@ const std = @import("std");
 const c = @import("c");
 
 pub fn save(init: std.process.Init, path: []const u8, wait: ?u8) !void {
+    if (std.Io.Dir.cwd().access(init.io, path, .{})) |_| return error.PathAlreadyExists else |_| {}
+
     const display = c.XOpenDisplay(null) orelse return error.NoDisplay;
     defer _ = c.XCloseDisplay(display);
     const root = c.XDefaultRootWindow(display);
